@@ -1,6 +1,6 @@
 """Face subtree plus referenced constraint/driver bones."""
 import re
-PATTERN = re.compile(r"pose\\.bones\\[\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"\\]")
+PATTERN = re.compile(r'pose\.bones\["((?:\\.|[^"\\])*)"\]')
 def names_in_path(path):
     return {m.group(1).replace(r'\\\"','"').replace(r'\\\\','\\\\')
             for m in PATTERN.finditer(path or "")}
