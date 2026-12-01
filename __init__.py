@@ -1,4 +1,4 @@
-bl_info = {"name":"Rigify-Mixamo-Transfer","author":"OpenAI","version": (0, 1, 2),
+bl_info = {"name":"Rigify-Mixamo-Transfer","author":"OpenAI","version": (0, 2, 0),
 "blender":(5,3,0),"location":"View3D > Sidebar > Rigify-Mixamo",
 "description":"Transfer CharMorph/Rigify data to Mixamo rigs","category":"Rigging"}
 from . import properties

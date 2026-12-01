@@ -1,27 +1,22 @@
-# Rigify-Mixamo-Transfer v0.1.0
+# Rigify-Mixamo-Transfer
 
-Blender 5.3 modular add-on scaffold.
+## v0.2.0
 
-Install the ZIP via Edit > Preferences > Add-ons > Install from Disk, enable it,
-then open View3D > Sidebar > Rigify-Mixamo.
+### Aufgabe 2
+- Bewährte ORG-face-Nachfahren-Auswahl bleibt bestehen.
+- Alle Bones aus Face, Face (Primary), Face (Secondary) werden zusätzlich übernommen.
+- DEF-nose.004 / DEF-chin.001 samt Stretch To Zielen bleiben erhalten.
+- Nur Face, Face (Primary), Face (Secondary), ORG, DEF, MCH Collections bleiben.
 
-Included:
-- Shape-key operator ported from the supplied ShapeKeyCopy.py.
-- Face copy operator: retains the ORG-face descendant subtree and constraint/
-  driver-referenced bones with their ancestors.
-- Refuses to overwrite an existing face-rig-copy.
-- Does not join, move, or parent rigs.
+### Aufgabe 3
+- Neuer Operator verbindet face-rig-copy mit dem konfigurierten Mixamo-Rig (Default Armature).
+- Interne Constraint- und Driver-Verweise werden vor dem Join auf das Mixamo-Rig umgestellt.
+- ORG-face wird als Kind von mixamorig:Head gesetzt.
 
-Validation:
-Not executed inside Blender 5.3 here. Dependency discovery is an initial
-implementation and is not yet certified as complete Rigify dependency closure.
-Test in a saved project copy before production use.
+### Aufgabe 4
+- Prüft identische Vertex-/Edge-/Polygon-Topologie und Reihenfolge der beiden Meshes.
+- Ermittelt die Face-Deform-Bones aus der Face-Rig-Auswahl.
+- Überträgt deren Vertex-Group-Gewichte per identischem Vertex-Index auf das Target-Mesh.
+- Vorhandene Zielgruppen gleichen Namens werden ersetzt; andere Gruppen bleiben unberührt.
 
-
-## v0.1.2 – Face-Rig-Klassifizierung
-- Face collections (Face, Face (Primary), Face (Secondary)) als Ausgangspunkt.
-- ORG/DEF/MCH-Bones werden nur über Face-Zugehörigkeit bzw. Abhängigkeiten aufgenommen.
-- Bekannte Stretch-To-Deformer DEF-node.004 und DEF-chin.001 samt Constraint-Zielen werden berücksichtigt.
-- Nicht verbundene DEF-Bones werden ausgeschlossen.
-- Vorhandenes konfiguriertes Face-Copy-Objekt wird erst nach erfolgreichem Erstellen des temporären Ersatzes ersetzt.
-- Shape-Key-Transfer zeigt einen Hinweis auf mögliche längere Laufzeit.
+Alle Python-Dateien sind syntaktisch geprüft. Blender-Laufzeittest mit Antonia-Datei steht noch aus.
