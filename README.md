@@ -16,3 +16,12 @@ Validation:
 Not executed inside Blender 5.3 here. Dependency discovery is an initial
 implementation and is not yet certified as complete Rigify dependency closure.
 Test in a saved project copy before production use.
+
+
+## v0.1.2 – Face-Rig-Klassifizierung
+- Face collections (Face, Face (Primary), Face (Secondary)) als Ausgangspunkt.
+- ORG/DEF/MCH-Bones werden nur über Face-Zugehörigkeit bzw. Abhängigkeiten aufgenommen.
+- Bekannte Stretch-To-Deformer DEF-node.004 und DEF-chin.001 samt Constraint-Zielen werden berücksichtigt.
+- Nicht verbundene DEF-Bones werden ausgeschlossen.
+- Vorhandenes konfiguriertes Face-Copy-Objekt wird erst nach erfolgreichem Erstellen des temporären Ersatzes ersetzt.
+- Shape-Key-Transfer zeigt einen Hinweis auf mögliche längere Laufzeit.
