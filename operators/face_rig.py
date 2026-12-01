@@ -1,4 +1,5 @@
 import bpy
+from mathutils import Matrix
 from ..core.rig_dependencies import (
     discover_face_bones,
     remove_unwanted_collections,
@@ -146,7 +147,30 @@ class RMT_OT_join_face_rig_to_mixamo(bpy.types.Operator):
     bl_label = "Face-Rig mit Mixamo verbinden"
     bl_options = {"REGISTER", "UNDO"}
 
+    manual_alignment_confirmed: bpy.props.BoolProperty(
+        name="Manuelle Ausrichtung geprüft",
+        description="Das Face-Rig ist im aktuellen Mixamo-Posezustand am Kopf ausgerichtet",
+        default=False,
+    )
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self, width=500)
+
+    def draw(self, context):
+        layout = self.layout
+        layout.label(text="Face-Rig vorher am aktuell geformten Kopf ausrichten.")
+        layout.label(text="Der Pose-zu-Rest-Offset des Mixamo-Kopfes wird automatisch übernommen.")
+        layout.label(text="Die Ausrichtung der Face-Bones und der Augen-Steuerung bleibt erhalten.")
+        layout.prop(self, "manual_alignment_confirmed")
+
     def execute(self, context):
+        if not self.manual_alignment_confirmed:
+            self.report(
+                {"WARNING"},
+                "Abgebrochen: Face-Rig zuerst am aktuell geformten Kopf ausrichten und bestätigen."
+            )
+            return {"CANCELLED"}
+
         s, source_rig, target_rig, face_copy = _get_settings_objects(context)
         if target_rig is None or target_rig.type != "ARMATURE":
             self.report({"ERROR"}, f"Mixamo-Rig '{s.target_rig}' nicht gefunden.")
@@ -163,15 +187,61 @@ class RMT_OT_join_face_rig_to_mixamo(bpy.types.Operator):
         if target_rig.mode != "OBJECT" or face_copy.mode != "OBJECT":
             self.report({"ERROR"}, "Beide Rigs müssen im Object Mode sein.")
             return {"CANCELLED"}
+
         head_name = "mixamorig:Head"
-        if target_rig.data.bones.get(head_name) is None:
+        root_name = s.face_root
+        head_rest = target_rig.data.bones.get(head_name)
+        head_pose = target_rig.pose.bones.get(head_name)
+        root_bone = face_copy.data.bones.get(root_name)
+        if head_rest is None or head_pose is None:
             self.report({"ERROR"}, f"Mixamo-Knochen '{head_name}' fehlt.")
             return {"CANCELLED"}
-        if face_copy.data.bones.get(s.face_root) is None:
-            self.report({"ERROR"}, f"Face-Root '{s.face_root}' fehlt in der Kopie.")
+        if root_bone is None:
+            self.report({"ERROR"}, f"Face-Root '{root_name}' fehlt in der Kopie.")
             return {"CANCELLED"}
 
-        # Retarget constraints/drivers before joining, then align object spaces.
+        # Read the evaluated pose position of the Mixamo head and its rest
+        # position. This reproduces the user's Empty-parenting workflow:
+        # Empty 2 is moved from posed-head position to rest-head position,
+        # carrying Empty 1 (and therefore the Face-Rig origin) by that delta.
+        try:
+            context.view_layer.update()
+            depsgraph = context.evaluated_depsgraph_get()
+            target_eval = target_rig.evaluated_get(depsgraph)
+            pose_head_eval = target_eval.pose.bones.get(head_name)
+            if pose_head_eval is None:
+                raise RuntimeError(f"Evaluierter Pose-Bone '{head_name}' fehlt.")
+
+            pose_head_world = target_eval.matrix_world @ pose_head_eval.head
+            rest_head_world = target_rig.matrix_world @ head_rest.head_local
+            pose_to_rest_delta = rest_head_world - pose_head_world
+
+            # Translate the whole face armature in world space. This is
+            # equivalent to moving Empty 2 to the rest-head cursor while
+            # Empty 1 is parented to it with Keep Offset, then snapping the
+            # Face-Rig object origin to Empty 1.
+            old_face_matrix = face_copy.matrix_world.copy()
+            face_copy.matrix_world = (
+                Matrix.Translation(pose_to_rest_delta) @ old_face_matrix
+            )
+            context.view_layer.update()
+
+            root_head_world_after_offset = (
+                face_copy.matrix_world @ root_bone.head_local
+            )
+            print("\\n=== RMT POSE/REST ALIGNMENT ===")
+            print("Target rig:", target_rig.name)
+            print("Head bone:", head_name)
+            print("Pose head world:", tuple(pose_head_world))
+            print("Rest head world:", tuple(rest_head_world))
+            print("Applied pose-to-rest translation:", tuple(pose_to_rest_delta))
+            print("Face root head world after offset:", tuple(root_head_world_after_offset))
+            print("==============================\\n")
+        except Exception as exc:
+            self.report({"ERROR"}, f"Pose-/Rest-Offset konnte nicht berechnet werden: {exc}")
+            return {"CANCELLED"}
+
+        # Retarget constraints/drivers before joining.
         for pb in face_copy.pose.bones:
             for con in pb.constraints:
                 if getattr(con, "target", None) == face_copy:
@@ -190,22 +260,38 @@ class RMT_OT_join_face_rig_to_mixamo(bpy.types.Operator):
                         elif t.id == face_copy.data:
                             t.id = target_rig.data
 
-        # Preserve the face rig's world-space placement when joining armatures.
-        face_copy.matrix_world = target_rig.matrix_world.copy()
         bpy.ops.object.select_all(action="DESELECT")
-        face_copy.select_set(True)
-        target_rig.select_set(True)
+        face_copy.select_set(True)       # slave first
+        target_rig.select_set(True)      # master last / active
         context.view_layer.objects.active = target_rig
+
         try:
             bpy.ops.object.join()
-            # Parent ORG-face to Mixamo Head in armature edit space.
+
+            # Parent ORG-face to Mixamo Head in rest/edit space. The
+            # pose-to-rest offset was already applied exactly once above.
             bpy.ops.object.mode_set(mode="EDIT")
-            root = target_rig.data.edit_bones.get(s.face_root)
+            root = target_rig.data.edit_bones.get(root_name)
+            eyes = target_rig.data.edit_bones.get("eyes")
             head = target_rig.data.edit_bones.get(head_name)
-            if root is None or head is None:
-                raise RuntimeError("ORG-face oder mixamorig:Head nach Join nicht gefunden.")
+            if root is None or eyes is None or head is None:
+                missing = [
+                    name for name, bone in (
+                        (root_name, root),
+                        ("eyes", eyes),
+                        (head_name, head),
+                    ) if bone is None
+                ]
+                raise RuntimeError(
+                    "Nach Join fehlen erforderliche Bones: " + ", ".join(missing)
+                )
             root.parent = head
             root.use_connect = False
+
+            # Die zentrale Augen-Steuerung wird ebenfalls direkt an den
+            # Mixamo-Kopf gehängt, damit sie dessen Kopfbewegung mitführt.
+            eyes.parent = head
+            eyes.use_connect = False
             bpy.ops.object.mode_set(mode="OBJECT")
         except Exception as exc:
             if target_rig.mode != "OBJECT":
@@ -213,7 +299,11 @@ class RMT_OT_join_face_rig_to_mixamo(bpy.types.Operator):
             self.report({"ERROR"}, f"Verbinden/Parenting fehlgeschlagen: {exc}")
             return {"CANCELLED"}
 
-        self.report({"INFO"}, f"Face-Rig mit {target_rig.name} verbunden; {s.face_root} ist Kind von {head_name}.")
+        self.report(
+            {"INFO"},
+            f"Face-Rig verbunden. Pose-zu-Rest-Offset angewendet; "
+            f"{root_name} und eyes sind Kinder von {head_name}."
+        )
         return {"FINISHED"}
 
 

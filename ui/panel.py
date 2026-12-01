@@ -32,6 +32,10 @@ class RMT_PT_main(bpy.types.Panel):
         box = layout.box()
         box.label(text="Rig verbinden – Aufgabe 3")
         box.prop(s, "target_rig")
+        box.label(text="Face-Rig am aktuell geformten Kopf ausrichten.", icon="INFO")
+        box.label(text="Pose-zu-Rest-Offset wird beim Verbinden berechnet.")
+        box.label(text="Die manuelle Face-Ausrichtung bleibt erhalten.")
+        box.label(text="Join-Reihenfolge: Face-Rig (Slave) → Mixamo (Master).")
         box.operator("rmt.join_face_rig_to_mixamo", icon="CONSTRAINT")
 
         box = layout.box()
